@@ -1,9 +1,11 @@
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Annotated
 
 import httpx
-from fastapi import APIRouter, Depends, Header, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Response, Security
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, SecretStr, field_validator
 from supabase_auth.errors import AuthApiError, AuthError
 
@@ -91,11 +93,14 @@ def login(body: Credentials, response: Response):
     )
 
 
-def bearer_token(authorization: str | None):
-    parts = (authorization or "").split()
-    if len(parts) != 2 or parts[0].lower() != "bearer":
+bearer_scheme = HTTPBearer(scheme_name="SupabaseBearer", bearerFormat="JWT", auto_error=False)
+
+
+def bearer_token(credentials: HTTPAuthorizationCredentials | None):
+    parts = credentials.credentials.split() if credentials else []
+    if len(parts) != 1:
         raise unauthorized("Access token required")
-    return parts[1]
+    return parts[0]
 
 
 @router.get("/public/info", tags=["Public"])
@@ -117,8 +122,10 @@ class SessionUser:
     access_token: str
 
 
-def require_user(authorization: str | None = Header(default=None)):
-    token = bearer_token(authorization)
+def require_user(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Security(bearer_scheme)],
+):
+    token = bearer_token(credentials)
     return SessionUser(user=verify_user(token), access_token=token)
 
 

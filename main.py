@@ -6,7 +6,12 @@ from fastapi.responses import JSONResponse
 
 from auth_routes import router
 
-app = FastAPI(title="Authentication API", version="1.0")
+app = FastAPI(
+    title="Authentication API",
+    version="1.0",
+    description="Sign up and sign in with Supabase, then authorize protected endpoints with a bearer token.",
+    responses={400: {"description": "Invalid request"}},
+)
 app.include_router(router)
 
 
