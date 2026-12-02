@@ -1,0 +1,5 @@
+email-validator==2.4.0
+fastapi==0.137.1
+python-dotenv==1.2.4
+supabase==2.34.1
+uvicorn==0.49.0
