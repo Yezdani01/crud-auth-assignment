@@ -4,9 +4,10 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from provider import auth_client
+from auth_routes import router
 
 app = FastAPI(title="Authentication API", version="1.0")
+app.include_router(router)
 
 
 @app.exception_handler(HTTPException)
