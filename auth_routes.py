@@ -1,17 +1,14 @@
 from contextlib import contextmanager
 from datetime import datetime
-from typing import Annotated
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Header, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, SecretStr, field_validator
-from supabase_auth import SyncGoTrueClient
 from supabase_auth.errors import AuthApiError, AuthError
 
 from provider import auth_client
 
 router = APIRouter()
-Client = Annotated[SyncGoTrueClient, Depends(auth_client)]
 
 
 class Credentials(BaseModel):
@@ -71,8 +68,8 @@ def signup_rejected(exc):
 
 
 @router.post("/auth/signup", status_code=201, response_model=SignupResult, tags=["Authentication"])
-def signup(body: Credentials, response: Response, client: Client):
-    with provider_call(signup_rejected):
+def signup(body: Credentials, response: Response):
+    with provider_call(signup_rejected), auth_client() as client:
         result = client.sign_up(body.for_supabase())
     if result.user is None:
         raise HTTPException(502, "Supabase did not return a user.")
@@ -81,8 +78,8 @@ def signup(body: Credentials, response: Response, client: Client):
 
 
 @router.post("/auth/login", response_model=Tokens, tags=["Authentication"])
-def login(body: Credentials, response: Response, client: Client):
-    with provider_call(lambda _: unauthorized("Invalid login credentials")):
+def login(body: Credentials, response: Response):
+    with provider_call(lambda _: unauthorized("Invalid login credentials")), auth_client() as client:
         result = client.sign_in_with_password(body.for_supabase())
     if result.session is None:
         raise unauthorized("Invalid login credentials")
@@ -91,3 +88,21 @@ def login(body: Credentials, response: Response, client: Client):
         access_token=result.session.access_token,
         refresh_token=result.session.refresh_token,
     )
+
+
+def bearer_token(authorization: str | None):
+    parts = (authorization or "").split()
+    if len(parts) != 2 or parts[0].lower() != "bearer":
+        raise unauthorized("Access token required")
+    return parts[1]
+
+
+@router.get("/public/info", tags=["Public"])
+def public_info():
+    return {"message": "Welcome stranger! This info is public."}
+
+
+@router.get("/protected/profile", tags=["Protected"])
+def profile(authorization: str | None = Header(default=None)):
+    bearer_token(authorization)
+    raise HTTPException(503, "Token verification is not configured.")

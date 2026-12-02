@@ -1,7 +1,7 @@
 import os
 from base64 import urlsafe_b64decode
-from binascii import Error as Base64Error
-from json import JSONDecodeError, loads
+from contextlib import contextmanager
+from json import loads
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -22,10 +22,11 @@ def privileged_key(key: str) -> bool:
     try:
         payload = loads(urlsafe_b64decode(parts[1] + "=" * (-len(parts[1]) % 4)))
         return isinstance(payload, dict) and payload.get("role") == "service_role"
-    except (JSONDecodeError, UnicodeError, Base64Error, ValueError):
+    except ValueError:
         return False
 
 
+@contextmanager
 def auth_client():
     url = os.environ.get("SUPABASE_URL", "").strip()
     key = os.environ.get("SUPABASE_KEY", "").strip()
