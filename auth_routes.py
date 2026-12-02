@@ -1,8 +1,9 @@
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import datetime
 
 import httpx
-from fastapi import APIRouter, Header, HTTPException, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, SecretStr, field_validator
 from supabase_auth.errors import AuthApiError, AuthError
 
@@ -110,8 +111,31 @@ def verify_user(token: str) -> Profile:
     return Profile.model_validate(result.user)
 
 
+@dataclass(frozen=True)
+class SessionUser:
+    user: Profile
+    access_token: str
+
+
+def require_user(authorization: str | None = Header(default=None)):
+    token = bearer_token(authorization)
+    return SessionUser(user=verify_user(token), access_token=token)
+
+
 @router.get("/protected/profile", response_model=Profile, tags=["Protected"])
-def profile(response: Response, authorization: str | None = Header(default=None)):
-    user = verify_user(bearer_token(authorization))
+def profile(response: Response, session: SessionUser = Depends(require_user)):
     response.headers["Cache-Control"] = "no-store"
-    return user
+    return session.user
+
+
+@router.get("/protected/dashboard", tags=["Protected"])
+def dashboard(response: Response, session: SessionUser = Depends(require_user)):
+    response.headers["Cache-Control"] = "no-store"
+    return {"message": "Welcome to your dashboard.", "user_id": session.user.id}
+
+
+@router.post("/auth/logout", status_code=204, tags=["Authentication"])
+def logout(session: SessionUser = Depends(require_user)):
+    with provider_call(lambda _: unauthorized("Invalid or expired token")), auth_client() as client:
+        client.admin.sign_out(session.access_token, scope="local")
+    return Response(status_code=204, headers={"Cache-Control": "no-store"})
