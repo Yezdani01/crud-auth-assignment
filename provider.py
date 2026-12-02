@@ -26,14 +26,14 @@ def privileged_key(key: str) -> bool:
         return False
 
 
-@contextmanager
-def auth_client():
+def settings() -> tuple[str, str]:
     url = os.environ.get("SUPABASE_URL", "").strip()
     key = os.environ.get("SUPABASE_KEY", "").strip()
     try:
         parsed = urlsplit(url)
         valid_url = (
             parsed.hostname
+            and (parsed.port is None or parsed.port > 0)
             and not (parsed.username or parsed.password or parsed.query or parsed.fragment)
             and parsed.path in ("", "/")
             and (
@@ -45,6 +45,22 @@ def auth_client():
         valid_url = False
     if not valid_url or not key or privileged_key(key):
         raise HTTPException(503, "Configure a Supabase URL and publishable or anon key.")
+    return url.rstrip("/"), key
+
+
+async def provider_available() -> bool:
+    try:
+        url, key = settings()
+        async with httpx.AsyncClient(timeout=3.0, trust_env=False) as transport:
+            reply = await transport.get(f"{url}/auth/v1/health", headers={"apikey": key})
+            return reply.status_code == 200
+    except (HTTPException, httpx.RequestError, httpx.InvalidURL):
+        return False
+
+
+@contextmanager
+def auth_client():
+    url, key = settings()
     with httpx.Client(timeout=8.0, trust_env=False) as transport:
         client = create_client(url, key, options=ClientOptions(
             auto_refresh_token=False, persist_session=False, httpx_client=transport,

@@ -1,16 +1,31 @@
+import logging
 import os
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from auth_routes import router
+from provider import provider_available
+
+logger = logging.getLogger("uvicorn.error")
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    if await provider_available():
+        logger.info("Server running and connected to Supabase Auth.")
+    else:
+        logger.warning("Supabase Auth health check unavailable. See README for setup.")
+    yield
 
 app = FastAPI(
     title="Authentication API",
     version="1.0",
+    lifespan=lifespan,
     description="Sign up and sign in with Supabase, then authorize protected endpoints with a bearer token.",
-    responses={400: {"description": "Invalid request"}},
+    responses={400: {"description": "Invalid request"}, "4XX": {"description": "Request rejected"}},
 )
 app.include_router(router)
 
