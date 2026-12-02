@@ -102,7 +102,16 @@ def public_info():
     return {"message": "Welcome stranger! This info is public."}
 
 
-@router.get("/protected/profile", tags=["Protected"])
-def profile(authorization: str | None = Header(default=None)):
-    bearer_token(authorization)
-    raise HTTPException(503, "Token verification is not configured.")
+def verify_user(token: str) -> Profile:
+    with provider_call(lambda _: unauthorized("Invalid or expired token")), auth_client() as client:
+        result = client.get_user(token)
+    if result is None or result.user is None:
+        raise unauthorized("Invalid or expired token")
+    return Profile.model_validate(result.user)
+
+
+@router.get("/protected/profile", response_model=Profile, tags=["Protected"])
+def profile(response: Response, authorization: str | None = Header(default=None)):
+    user = verify_user(bearer_token(authorization))
+    response.headers["Cache-Control"] = "no-store"
+    return user
